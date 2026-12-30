@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::any::Any;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -452,6 +453,9 @@ impl BackendConfig {
 pub struct MetadataManager {
     cache_dir: PathBuf,
     memory: Mutex<HashMap<String, Arc<Vec<u8>>>>,
+    /// Parsed indexes keyed by index URL, so a decompress + parse happens once
+    /// per index instead of on every package resolve.
+    parsed: Mutex<HashMap<String, Arc<dyn Any + Send + Sync>>>,
 }
 
 impl MetadataManager {
@@ -461,6 +465,7 @@ impl MetadataManager {
         Self {
             cache_dir: path,
             memory: Mutex::new(HashMap::new()),
+            parsed: Mutex::new(HashMap::new()),
         }
     }
 
@@ -508,6 +513,42 @@ impl MetadataManager {
             .insert(url.to_owned(), Arc::clone(&arc_data));
 
         Ok((arc_data, true))
+    }
+
+    /// Like `fetch`, but returns a parsed form of the index built by `build`,
+    /// cached by URL. The decompress + parse in `build` runs once per index;
+    /// later resolves against the same index reuse the parsed value instead of
+    /// decompressing and parsing the whole index again.
+    pub async fn fetch_parsed<T, F>(
+        &self,
+        url: &str,
+        client: &reqwest::Client,
+        force: bool,
+        build: F,
+    ) -> Result<Arc<T>>
+    where
+        T: Send + Sync + 'static,
+        F: FnOnce(Arc<Vec<u8>>) -> Result<T> + Send + 'static,
+    {
+        // Reuse the parsed index within a run even under `force`: an index does
+        // not change mid-run, so a reinstall refreshes it at most once (on the
+        // first miss below) instead of re-downloading it for every package.
+        if let Some(any) = self.parsed.lock().await.get(url) {
+            if let Ok(typed) = Arc::clone(any).downcast::<T>() {
+                return Ok(typed);
+            }
+        }
+
+        let (bytes, _) = self.fetch(url, client, force).await?;
+        let built = tokio::task::spawn_blocking(move || build(bytes))
+            .await
+            .context("index parse task panicked")??;
+        let typed = Arc::new(built);
+        self.parsed.lock().await.insert(
+            url.to_owned(),
+            Arc::clone(&typed) as Arc<dyn Any + Send + Sync>,
+        );
+        Ok(typed)
     }
 }
 
