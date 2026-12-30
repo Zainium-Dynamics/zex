@@ -220,7 +220,10 @@ pub async fn download_to_vec_with_progress(
     }
 
     let mut stream = response.bytes_stream();
-    let mut buffer = Vec::with_capacity(total as usize);
+    // Pre-size from Content-Length, but cap it: the header is untrusted and a
+    // huge value would otherwise allocate that much up front. The buffer still
+    // grows to fit the real body.
+    let mut buffer = Vec::with_capacity((total as usize).min(8 * 1024 * 1024));
     let mut bytes_received = 0u64;
 
     while let Some(chunk_result) = stream.next().await {
