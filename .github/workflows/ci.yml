@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # The zstd crate builds a bit of C, so the musl target needs musl-gcc.
+      - name: Install musl tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      # .cargo/config.toml defaults to x86_64-zainium-linux-musl, which only
+      # exists on Zainium OS, so every command here targets the host musl triple.
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Build
+        run: cargo build --locked --target x86_64-unknown-linux-musl
+
+      - name: Test
+        run: cargo test --locked --target x86_64-unknown-linux-musl
+
+      # Not gating yet: the tree still has clippy lints to clear.
+      - name: Clippy
+        run: cargo clippy --target x86_64-unknown-linux-musl --all-targets
+        continue-on-error: true
