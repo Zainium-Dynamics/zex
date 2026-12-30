@@ -25,35 +25,41 @@ pub async fn resolve_apk(
     let index_url = mirror.index_url.replace("{arch}", &arch);
     let base_url = mirror.base_url.replace("{arch}", &arch);
 
-    let (bytes, _) = mm
-        .fetch(&index_url, client, super::installer::reinstalling())
+    let records = mm
+        .fetch_parsed(
+            &index_url,
+            client,
+            super::installer::reinstalling(),
+            |bytes| {
+                use std::io::Read;
+                let decoder = flate2::read::MultiGzDecoder::new(&bytes[..]);
+                let mut archive = tar::Archive::new(decoder);
+                let mut text = String::new();
+                let mut found = false;
+
+                for file in archive
+                    .entries()
+                    .context("Failed to read APKINDEX entries")?
+                {
+                    let mut file = file.context("Failed to unwrap tar entry")?;
+                    if let Ok(path) = file.path() {
+                        if path.to_string_lossy() == "APKINDEX" {
+                            file.read_to_string(&mut text)
+                                .context("Failed to read APKINDEX text")?;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                if !found {
+                    anyhow::bail!("APKINDEX not found in tarball");
+                }
+                Ok(ApkIndex::build(parse_all(&text)))
+            },
+        )
         .await?;
 
-    let decompressed = tokio::task::spawn_blocking(move || -> Result<String> {
-        use std::io::Read;
-        let decoder = flate2::read::MultiGzDecoder::new(&bytes[..]);
-        let mut archive = tar::Archive::new(decoder);
-        let mut text = String::new();
-
-        for file in archive
-            .entries()
-            .context("Failed to read APKINDEX entries")?
-        {
-            let mut file = file.context("Failed to unwrap tar entry")?;
-            if let Ok(path) = file.path() {
-                if path.to_string_lossy() == "APKINDEX" {
-                    file.read_to_string(&mut text)
-                        .context("Failed to read APKINDEX text")?;
-                    return Ok(text);
-                }
-            }
-        }
-        anyhow::bail!("APKINDEX not found in tarball")
-    })
-    .await
-    .context("APKINDEX decompression task panicked")??;
-
-    if let Some(rec) = find_record(&parse_all(&decompressed), name) {
+    if let Some(rec) = records.find(name) {
         let (display_name, launch_cmd) = dynamic_metadata(&rec.name, Some(&rec.desc));
 
         let filename = format!("{}-{}.apk", rec.name, rec.version);
@@ -202,21 +208,39 @@ fn parse_all(text: &str) -> Vec<ApkRecord> {
     out
 }
 
-/// Resolves `target` against a package list two ways:
-///   1. Direct package-name match (after stripping any version constraint).
-///   2. Virtual "provides" match: e.g. "so:libncursesw.so.6" is satisfied
-///      by whichever real package declares it in its `p:` field.
-fn find_record<'a>(records: &'a [ApkRecord], target: &str) -> Option<&'a ApkRecord> {
-    let target_base = strip_constraint(target);
+/// Parsed APKINDEX with name and "provides" lookups built once, so resolving a
+/// package is a map lookup instead of a linear scan over every record.
+struct ApkIndex {
+    records: Vec<ApkRecord>,
+    by_name: std::collections::HashMap<String, usize>,
+    by_provides: std::collections::HashMap<String, usize>,
+}
 
-    records
-        .iter()
-        .find(|r| r.name.eq_ignore_ascii_case(target_base))
-        .or_else(|| {
-            records.iter().find(|r| {
-                r.provides
-                    .iter()
-                    .any(|p| p.eq_ignore_ascii_case(target_base))
-            })
-        })
+impl ApkIndex {
+    fn build(records: Vec<ApkRecord>) -> Self {
+        let mut by_name = std::collections::HashMap::new();
+        let mut by_provides = std::collections::HashMap::new();
+        for (i, r) in records.iter().enumerate() {
+            by_name.entry(r.name.to_ascii_lowercase()).or_insert(i);
+            for p in &r.provides {
+                by_provides.entry(p.to_ascii_lowercase()).or_insert(i);
+            }
+        }
+        Self {
+            records,
+            by_name,
+            by_provides,
+        }
+    }
+
+    /// Resolves `target` two ways: a direct package-name match first, then a
+    /// virtual "provides" match (e.g. "so:libncursesw.so.6"). Both prefer the
+    /// earliest record in the index, as the old linear scan did.
+    fn find(&self, target: &str) -> Option<&ApkRecord> {
+        let base = strip_constraint(target).to_ascii_lowercase();
+        self.by_name
+            .get(&base)
+            .or_else(|| self.by_provides.get(&base))
+            .map(|&i| &self.records[i])
+    }
 }

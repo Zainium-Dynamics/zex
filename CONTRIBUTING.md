@@ -3,7 +3,7 @@
 ## Build Requirements
 
 ```
-Rust stable (≥ 1.82)        — cargo, rustc
+Rust stable (≥ 1.85)        — cargo, rustc (edition 2024)
 Rust nightly                 — for fuzzing (cargo-fuzz)
 musl cross-compiler          — x86_64-zainium-linux-musl-gcc (in syshub/bin)
 ZainiumOS or compatible host — for integration testing
@@ -24,18 +24,12 @@ cargo build --release
 # Cross-compile for Zainium musl target (on ZainiumOS)
 CC=x86_64-zainium-linux-musl-gcc \
 cargo build --target x86_64-zainium-linux-musl --release
-
-# Cross-compile for relibc (requires nightly + custom target JSON)
-cargo +nightly build \
-  --target targets/x86_64-zainium-linux-relibc.json \
-  -Z build-std=core,alloc,std \
-  --release
 ```
 
 ## Testing
 
 ```bash
-# All 502+ tests
+# The whole suite
 cargo test
 
 # Specific module
@@ -151,20 +145,19 @@ assert!(!path.contains("../"), "path traversal detected");
 
 - [ ] `cargo fmt` passes
 - [ ] `cargo clippy -- -D warnings` passes
-- [ ] `cargo test` passes (all 502+ tests)
+- [ ] `cargo test` passes
 - [ ] New code has tests (minimum: 1 test per public function)
 - [ ] No `unwrap()` in non-test code
 - [ ] No `tracing::` (use `log::`)
 - [ ] All file paths validated against `/overlayer/` prefix
 - [ ] Man page updated if CLI changed
-- [ ] ARCHITECTURE.md updated if structure changed
 
 ## Repository
 
 ```
-https://github.com/zainiumdynamics/zex
+https://github.com/Zainium-Dynamics/zex
 ```
 
 Bug reports: GitHub Issues
 Discussions: GitHub Discussions
-Security issues: alizain.x404@gmail.com (PGP preferred)
+Security issues: alizain@zainiumdynamics.tech (PGP preferred)

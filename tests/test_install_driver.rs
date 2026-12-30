@@ -664,6 +664,7 @@ mod zex_manifest {
             install: InstallMap {
                 paths: install_paths,
                 _syshub: false,
+                _kernel: false,
             },
             remove: RemoveMap {
                 files: vec![format!("/overlayer/zexlib/union/bin/{name}")],
@@ -718,6 +719,7 @@ mod zex_manifest {
             install: InstallMap {
                 paths,
                 _syshub: false,
+                _kernel: false,
             },
             ..minimal_manifest("full", "1.0")
         };

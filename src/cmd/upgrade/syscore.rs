@@ -303,7 +303,8 @@ fn is_pkg_pinned(name: &str) -> bool {
 /// local entry, or are left out when they are not installed. The ledger then always says what
 /// is on disk.
 pub fn ledger_for_stage(remote_raw: &str, local_raw: &str, upgraded: &[&str]) -> Result<String> {
-    let mut remote: toml::Table = toml::from_str(remote_raw).context("Malformed remote syshub.toml")?;
+    let mut remote: toml::Table =
+        toml::from_str(remote_raw).context("Malformed remote syshub.toml")?;
     let local: toml::Table = toml::from_str(local_raw).unwrap_or_default();
     let local_pkgs = local.get("packages").and_then(|v| v.as_table());
     if let Some(pkgs) = remote.get_mut("packages").and_then(|v| v.as_table_mut()) {
@@ -585,9 +586,11 @@ mod ledger_tests {
 
     #[test]
     fn packages_not_upgraded_keep_their_local_entry() {
-        let local = "[packages]\nbash = \"5.2\"\nlinux-kernel-modules = \"7.3.4-r0\"\nhtop = \"1.0\"\n";
+        let local =
+            "[packages]\nbash = \"5.2\"\nlinux-kernel-modules = \"7.3.4-r0\"\nhtop = \"1.0\"\n";
         let remote = "[core_info]\nbuild_version = \"2\"\n[packages]\nbash = \"5.3\"\nlinux-kernel-modules = \"7.3.4-r1\"\nhtop = \"2.0\"\nnewpkg = \"1\"\n";
-        let out: toml::Table = toml::from_str(&ledger_for_stage(remote, local, &["bash"]).unwrap()).unwrap();
+        let out: toml::Table =
+            toml::from_str(&ledger_for_stage(remote, local, &["bash"]).unwrap()).unwrap();
         let p = out["packages"].as_table().unwrap();
         assert_eq!(p["bash"].as_str(), Some("5.3"));
         assert_eq!(p["linux-kernel-modules"].as_str(), Some("7.3.4-r0"));

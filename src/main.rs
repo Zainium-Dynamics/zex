@@ -76,7 +76,7 @@ fn print_help() {
     println!("  {Y}This System:{R}");
     println!("    {G}export{R}  {D}[file]{R}        Packages, apps, pins and settings as TOML");
     println!(
-        "    {G}import{R}  {D}<file>{R}        The same system on this machine {D}(--dry-run){R}"
+        "    {G}import{R}  {D}<file>{R}        The same system on this machine {D}(--dry-run, --latest){R}"
     );
     println!();
     println!("  Zainium OS — {B}archive.zainiumdynamics.tech{R}");

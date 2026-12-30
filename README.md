@@ -9,17 +9,16 @@ updates, and audits packages across four package tiers — native Zainium
 format). Every tier is verified against its real upstream signature scheme
 before anything is installed.
 
-- **Version:** 6.0.0
+- **Version:** 7.0.0
 - **Language:** Rust 2024 edition
 - **Target:** `x86_64-unknown-linux-musl` (pinned in `.cargo/config.toml`; no glibc anywhere in the toolchain)
 - **License:** GPL-3.0, strict-only
 
-## Status
+## Scope
 
-Not a universal
-Linux package manager — this is Zainium OS's own package manager, with
-compatibility shims that let it also consume three other distros' package
-indices.
+zex is Zainium OS's own package manager. It isn't meant as a general-purpose
+Linux package manager; the extra tiers are compatibility shims, so you can pull
+software from Alpine, Void and Chimera when Zainium doesn't carry it yet.
 
 ## Package tiers
 
@@ -187,7 +186,7 @@ zex extract ./myapp-1.0.zex --output ./out   # unpack a package (short: zex -e �
 ## Documentation
 
 - [`ZEX-FORMAT.md`](./ZEX-FORMAT.md) — the native `.zex` package format spec
-- `man/zex.1` and `man/zex-<command>.1` — full command reference (`man ./man/zex.1`)
+- `man/zex.1` and `man/zex-<command>.1` — command reference (e.g. `man ./man/zex.1`)
 
 ## Contributing
 
