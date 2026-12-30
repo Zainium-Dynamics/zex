@@ -487,8 +487,12 @@ impl MetadataManager {
 
         if !force {
             if let Ok(meta) = std::fs::metadata(&cache_path) {
-                let elapsed = meta.modified()?.elapsed()?.as_secs();
-                if elapsed < 7200 {
+                let fresh = meta
+                    .modified()
+                    .ok()
+                    .and_then(|m| m.elapsed().ok())
+                    .is_some_and(|e| e.as_secs() < 7200);
+                if fresh {
                     if let Ok(data) = std::fs::read(&cache_path) {
                         let arc_data = Arc::new(data);
                         self.memory
