@@ -215,10 +215,28 @@ fn flatpaks() -> Vec<Flatpak> {
         .collect()
 }
 
+/// The version a package is currently installed at, read from its receipt.
+fn installed_version(receipt: &Path) -> Option<String> {
+    let text = fs::read_to_string(receipt).ok()?;
+    toml::from_str::<Receipt>(&text).ok().map(|r| r.version)
+}
+
+/// The package argument for `zex install`: the exact exported version by default
+/// (`name=version`, which zex reads as an Eq constraint), or the bare name when
+/// `--latest` is given or the file carries no version.
+fn install_spec(name: &str, version: &str, latest: bool) -> String {
+    if latest || version.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name}={version}")
+    }
+}
+
 pub fn import(args: Vec<String>) -> Result<()> {
     let dry = args.iter().any(|a| a == "--dry-run");
+    let latest = args.iter().any(|a| a == "--latest");
     let Some(path) = args.iter().find(|a| !a.starts_with('-')) else {
-        bail!("usage: elevate zex import <file.toml> [--dry-run]");
+        bail!("usage: elevate zex import <file.toml> [--dry-run] [--latest]");
     };
     // SAFETY: geteuid(2) takes no arguments and cannot fail.
     if !dry && unsafe { libc::geteuid() } != 0 {
@@ -249,15 +267,26 @@ pub fn import(args: Vec<String>) -> Result<()> {
         sys.etc.len()
     );
 
-    let mut by_source: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut by_source: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut mismatched: Vec<String> = Vec::new();
     for (name, p) in &sys.packages {
-        if Path::new(INSTALLED_DIR)
-            .join(format!("{name}.toml"))
-            .exists()
-        {
+        let receipt = Path::new(INSTALLED_DIR).join(format!("{name}.toml"));
+        if receipt.exists() {
+            // already here: note when the installed version differs from the file,
+            // so an imported system that is not an exact match stays visible
+            if !latest
+                && !p.version.is_empty()
+                && let Some(cur) = installed_version(&receipt)
+                && cur != p.version
+            {
+                mismatched.push(format!("{name} (have {cur}, file {})", p.version));
+            }
             continue;
         }
-        by_source.entry(p.source.as_str()).or_default().push(name);
+        by_source
+            .entry(p.source.as_str())
+            .or_default()
+            .push(install_spec(name, &p.version, latest));
     }
     let zex = std::env::current_exe().unwrap_or_else(|_| "/overlayer/syshub/bin/zex".into());
     let mut failed = Vec::new();
@@ -331,6 +360,13 @@ pub fn import(args: Vec<String>) -> Result<()> {
         fs::write(&dst, content).with_context(|| format!("writing etc/{rel}"))?;
     }
 
+    if !mismatched.is_empty() {
+        println!(
+            "  {Y}!{R} kept at the current version (use --latest, or change by hand): {}",
+            mismatched.join(", ")
+        );
+    }
+
     if dry {
         println!("\n  {D}--dry-run: nothing was changed{R}\n");
     } else if failed.is_empty() {
@@ -370,7 +406,11 @@ mod tests {
 
     #[test]
     fn machine_only_allows_ordinary_settings() {
-        for p in ["profile", "zex/zex_services.toml", "sysctl.d/99-tuning.conf"] {
+        for p in [
+            "profile",
+            "zex/zex_services.toml",
+            "sysctl.d/99-tuning.conf",
+        ] {
             assert!(!machine_only(p), "{p} should be portable");
         }
     }
@@ -383,5 +423,12 @@ mod tests {
         for p in ["profile", "zex/services.toml", "a/b/c.conf"] {
             assert!(!unsafe_rel(p), "{p:?} should be allowed");
         }
+    }
+
+    #[test]
+    fn install_spec_pins_the_exact_version_by_default() {
+        assert_eq!(install_spec("vim", "9.2.0747-r0", false), "vim=9.2.0747-r0");
+        assert_eq!(install_spec("vim", "9.2.0747-r0", true), "vim");
+        assert_eq!(install_spec("vim", "", false), "vim");
     }
 }
