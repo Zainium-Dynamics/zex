@@ -197,6 +197,9 @@ mod tests {
             );
             checked += 1;
         }
-        assert!(checked >= 1, "expected at least one zex mirror in the config");
+        assert!(
+            checked >= 1,
+            "expected at least one zex mirror in the config"
+        );
     }
 }
