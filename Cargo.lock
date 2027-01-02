@@ -1260,8 +1260,9 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "oxipatch"
-version = "0.1.0"
-source = "git+https://gitlab.com/alizain.arch/oxipatch.git?rev=5a7e3ea3f219bf05ccfb126cd67fddcca1527aa0#5a7e3ea3f219bf05ccfb126cd67fddcca1527aa0"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5f27bca877f4e4ffafdf7878a9f6886537d2147b6cb78723dd3b13da106ab53"
 dependencies = [
  "clap",
  "clap_complete",
