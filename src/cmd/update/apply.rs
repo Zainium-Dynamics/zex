@@ -107,7 +107,9 @@ pub async fn apply_syshub(
         }
     }
 
-    crate::cmd::install::elfpatch::patch_staged_elfs(&staged_files)?;
+    // syshub base binaries are built native with Zainium paths already; they need no
+    // ELF interp/RPATH rewrite (the syshub upgrade path in syscore.rs doesn't do it either),
+    // and running it over them choked on a stripped cupsd (.shstrtab out of bounds).
     crate::cmd::install::pcpatch::patch_staged_pkgconfig(&staged_files, syshub_path)?;
     crate::cmd::install::shebangpatch::patch_staged_scripts(&staged_files)?;
 
